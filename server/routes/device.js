@@ -5,7 +5,7 @@ import { manilaClock } from "../../src/lib/campus.js";
 import { safeEqual } from "../auth.js";
 import { getDb } from "../db/client.js";
 import { verifyScan } from "../services/attendance.js";
-import { recordHeartbeat, saveCameraFrame } from "../services/devices.js";
+import { cameraWatchSeconds, recordHeartbeat, saveCameraFrame } from "../services/devices.js";
 import { describeSettings, getSettings } from "../services/settings.js";
 
 const router = Router();
@@ -78,7 +78,13 @@ router.post("/device/heartbeat", requireDevice, async (req, res) => {
   res.json({ ok: true });
 });
 
-// A camera picture for the teacher-only camera view (sent during the scanner's preview window).
+// The scanner asks every 15 seconds whether the camera page is open. No database access here,
+// so these frequent checks never wake the database. watch = seconds to keep sending pictures.
+router.get("/device/camera", requireDevice, async (req, res) => {
+  res.json({ ok: true, watch: await cameraWatchSeconds(req.deviceId) });
+});
+
+// A camera picture for the teacher-only camera view (sent only while that page is open).
 const frameSchema = z.object({
   width: z.number().int().min(16).max(1600),
   height: z.number().int().min(16).max(1200),
@@ -108,7 +114,7 @@ router.post("/device/snapshot", requireDevice, async (req, res) => {
   const parsed = frameSchema.safeParse(req.body ?? {});
   if (!parsed.success) return res.status(400).json({ ok: false, error: "Invalid camera picture." });
   await saveCameraFrame(getDb(), req.deviceId, parsed.data);
-  res.json({ ok: true });
+  res.json({ ok: true, watch: await cameraWatchSeconds(req.deviceId) });
 });
 
 export default router;

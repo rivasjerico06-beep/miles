@@ -313,8 +313,17 @@ test("scanner camera pictures reach the teacher-only camera view", async () => {
       headers: { "content-type": "application/json", "x-device-api-key": key, "x-device-id": "gate-1" },
       body: JSON.stringify(body),
     });
+  const askCamera = (key = "test-device-key") =>
+    fetch(`${base}/api/device/camera`, { headers: { "x-device-api-key": key, "x-device-id": "gate-1" } }).then(async (response) => ({
+      status: response.status,
+      data: await response.json(),
+    }));
   const jpeg = "/9j/" + "A".repeat(4000);
   const frame = { width: 640, height: 480, seq: 7, jpeg, stats: { frames: 120, fps: 1.2, found: 3, read: 1, decodeFails: 2, lastError: "ECC failure", brightness: 128, sharpness: 54, fw: "2.0.5" } };
+
+  // Nobody has the camera page open yet, so the scanner is told not to send pictures.
+  assert.equal((await askCamera("wrong-key")).status, 401);
+  assert.equal((await askCamera()).data.watch, 0);
 
   assert.equal((await send(frame, "wrong-key")).status, 401);
   assert.equal((await send({ ...frame, jpeg: "not a jpeg" })).status, 400);
@@ -329,8 +338,15 @@ test("scanner camera pictures reach the teacher-only camera view", async () => {
   assert.equal(view.data.frame.stats.lastError, "ECC failure");
   assert.equal(view.data.frame.image, `data:image/jpeg;base64,${jpeg}`);
 
-  // A newer picture replaces the old one.
-  assert.equal((await send({ ...frame, seq: 8 })).status, 200);
+  // Opening the page asks the scanner for pictures for the next 20 seconds.
+  const asked = await askCamera();
+  assert.equal(asked.status, 200);
+  assert.ok(asked.data.watch > 0 && asked.data.watch <= 20, JSON.stringify(asked.data));
+
+  // A newer picture replaces the old one, and the answer tells the scanner to keep going.
+  const next = await send({ ...frame, seq: 8 });
+  assert.equal(next.status, 200);
+  assert.ok((await next.json()).watch > 0, "keeps sending while the page is open");
   assert.equal((await teacher.get("/api/teacher/camera?device=gate-1")).data.frame.seq, 8);
 
   // Students and parents can't see the camera.

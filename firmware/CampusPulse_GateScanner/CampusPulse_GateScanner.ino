@@ -34,7 +34,7 @@
 #include "secrets.h"
 #include "src/ESP32QRCodeReader.h"
 
-#define FIRMWARE_VERSION "2.0.7"
+#define FIRMWARE_VERSION "2.0.6"
 
 // ---------------- Pins (from the wiring table) ----------------
 const int PIN_GREEN_LED = 12;
@@ -57,10 +57,9 @@ const uint16_t HTTP_TIMEOUT_MS = 15000;
 const framesize_t CAMERA_FRAME_SIZE = FRAMESIZE_CIF;
 const uint32_t OLED_I2C_HZ = 100000;                  // standard speed: more margin on jumper wires
 const unsigned long OLED_RECOVERY_GAP_MS = 3000;      // how often a silent screen is restarted
-// Camera page on the website (teacher-only): the scanner asks this often whether someone has the
-// page open, and while someone does, it sends a picture about every second or two. Nothing is sent
-// while nobody is watching. 0 turns the camera page off.
-const unsigned long CAMERA_CHECK_EVERY_MS = 15000;
+// Camera page on the website (teacher-only): after each start the scanner sends a picture about
+// every second or two for this long, so it can be aimed and focused. 0 turns it off.
+const unsigned long CAMERA_PREVIEW_MS = 5UL * 60UL * 1000UL;
 const unsigned long CAMERA_FRAME_GAP_MS = 1000;
 const int CAMERA_JPEG_QUALITY = 60;
 
@@ -81,9 +80,8 @@ bool bootReported = false;     // the first report after power-on is marked as a
 int serverState = 0;           // 0 = unknown, 1 = reachable, -1 = unreachable, -2 = wrong device key
 unsigned long lastCameraRetryAt = 0;
 
-// Camera pictures for the website, sent only while the camera page is open.
+// Camera preview for the website.
 unsigned long previewUntil = 0;
-unsigned long lastCameraCheckAt = 0;
 unsigned long lastFrameSentAt = 0;
 uint32_t frameSeq = 0;
 uint32_t fpsFramesAt = 0;
@@ -244,7 +242,7 @@ void drawIdle() {
   if (WiFi.status() != WL_CONNECTED) footer = "No Wi-Fi - retrying";
   else if (serverState == -2) footer = "Wrong device key";
   else if (serverState == -1) footer = "Server offline";
-  else if (cameraReady && previewActive()) footer = "Camera view live";
+  else if (cameraReady && previewActive()) footer = String("Camera view on ") + String((previewUntil - millis()) / 60000 + 1) + "m";
   else footer = String("Ready - ") + DEVICE_ID;
   if (!cameraReady) drawScreen("CAM ERROR", "Camera not detected - retrying", "Check ribbon and power");
   else drawScreen("SCAN QR", "Show your CampusPulse gate pass", footer);
@@ -439,30 +437,6 @@ void measureFrame(const uint8_t* px, int w, int h, int& brightness, int& sharpne
   sharpness = m ? (edges * 10) / m : 0;
 }
 
-// The server says how many more seconds someone is watching the camera page (0 = nobody).
-void applyCameraWatch(const String& response) {
-  if (findJsonValue(response, "watch") < 0) return;  // an older server: keep the current window
-  bool wasActive = previewActive();
-  long seconds = jsonNumber(response, "watch");
-  previewUntil = seconds > 0 ? millis() + (unsigned long)seconds * 1000UL : 0;
-  if (previewActive() != wasActive) {
-    Serial.println(previewActive() ? "[camera view] camera page open: sending pictures" : "[camera view] camera page closed: pictures stopped");
-  }
-}
-
-// While no pictures are being sent: asks the server whether a teacher has opened the camera page.
-void checkCameraWatch() {
-  lastCameraCheckAt = millis();
-  String response;
-  int status = httpRequest("GET", "/api/device/camera", "", response);
-  if (status == 200) {
-    serverState = 1;
-    applyCameraWatch(response);
-  } else if (status == 401) {
-    serverState = -2;
-  }
-}
-
 void sendCameraFrame() {
   const uint8_t* px = reader.snapshotBuffer;
   int w = reader.snapshotWidth;
@@ -523,7 +497,6 @@ void sendCameraFrame() {
   int status = httpRequest("POST", "/api/device/snapshot", body, response);
   Serial.printf("[camera view] picture %u: %u bytes, brightness %d, sharpness %d, HTTP %d\n",
                 (unsigned)frameSeq, (unsigned)jpgLen, brightness, sharpness, status);
-  if (status == 200) applyCameraWatch(response);  // keeps going while the page stays open
 }
 
 // Called from loop(): asks the QR task for a frame, then sends it when the copy is ready.
@@ -740,14 +713,9 @@ void loop() {
     drawScreen("SERVER", "Checking connection", SERVER_URL);
     pingServer();
     sendHeartbeat(!bootReported);
+    if (!bootReported && CAMERA_PREVIEW_MS > 0) previewUntil = millis() + CAMERA_PREVIEW_MS;  // camera page after each start
     bootReported = true;
     drawIdle();
-  }
-
-  // Camera page: while no pictures are being sent, ask every 15 seconds whether someone opened it.
-  if (CAMERA_CHECK_EVERY_MS > 0 && cameraReady && bootReported && !previewActive() && WiFi.status() == WL_CONNECTED &&
-      (lastCameraCheckAt == 0 || millis() - lastCameraCheckAt >= CAMERA_CHECK_EVERY_MS)) {
-    checkCameraWatch();
   }
 
   serviceCameraPreview();

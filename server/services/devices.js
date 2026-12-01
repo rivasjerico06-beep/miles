@@ -1,5 +1,4 @@
 // ESP32-CAM scanner heartbeats: latest status per device plus boot/failure events (for MTBF).
-import { getCache } from "@vercel/functions";
 import { desc, eq } from "drizzle-orm";
 import { cameraFrames, deviceEvents, devices } from "../db/schema.js";
 import { recordRoundTrip } from "./attendance.js";
@@ -7,35 +6,8 @@ import { recordRoundTrip } from "./attendance.js";
 const CRASH_REASONS = new Set(["panic", "interrupt_watchdog", "task_watchdog", "watchdog", "brownout"]);
 // The scanner reports every 10 minutes during school hours.
 export const DEVICE_ONLINE_MS = 25 * 60 * 1000;
-// While the camera page is open the scanner sends a picture every one or two seconds.
+// During its preview the scanner sends a picture every one or two seconds.
 export const CAMERA_LIVE_MS = 15 * 1000;
-
-// The scanner sends pictures only while the camera page is open: every refresh of the page marks
-// the scanner as watched for this long. The mark is kept in Vercel's Runtime Cache, not in the
-// database, because the scanner asks for it every 15 seconds, day and night.
-export const CAMERA_WATCH_S = 20;
-const watchKey = (deviceId) => `campuspulse:camera-watch:${deviceId}`;
-
-export async function markCameraWatched(deviceIds) {
-  const until = Date.now() + CAMERA_WATCH_S * 1000;
-  try {
-    const cache = getCache();
-    await Promise.all(deviceIds.map((id) => cache.set(watchKey(id), until, { ttl: CAMERA_WATCH_S, name: "camera-watch" })));
-  } catch (error) {
-    console.error("[camera-watch]", error);
-  }
-}
-
-// How many more seconds the scanner should send pictures (0 = nobody has the camera page open).
-export async function cameraWatchSeconds(deviceId) {
-  try {
-    const until = Number(await getCache().get(watchKey(deviceId)));
-    return until > Date.now() ? Math.ceil((until - Date.now()) / 1000) : 0;
-  } catch (error) {
-    console.error("[camera-watch]", error);
-    return 0;
-  }
-}
 
 // Keeps only the newest picture per scanner.
 export async function saveCameraFrame(db, deviceId, frame) {

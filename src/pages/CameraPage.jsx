@@ -7,10 +7,9 @@ import { api } from "@/lib/api";
 import { formatManilaDateTime } from "@/lib/campus";
 
 // Teacher-only page (not linked from the menus): the newest picture from the ESP32-CAM, for
-// aiming and focusing the gate scanner. Every refresh of this page asks the scanner to keep sending
-// pictures, so they flow only while the page is open.
+// aiming and focusing the gate scanner. The scanner sends pictures for a few minutes after it starts.
 const LIVE_POLL_MS = 1500;
-const IDLE_POLL_MS = 3000;
+const IDLE_POLL_MS = 5000;
 
 const show = (value, suffix = "") => (value === null || value === undefined ? "—" : `${value}${suffix}`);
 
@@ -57,6 +56,11 @@ function diagnosis(stats) {
     tone: "warn",
     text: "No QR code recognized yet. Hold the pass so the code fills about a third of the picture, keep it still for a second, and check that the picture is sharp.",
   };
+}
+
+function formatLeft(seconds) {
+  if (!seconds) return "ended";
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} left`;
 }
 
 export default function CameraPage() {
@@ -121,16 +125,13 @@ export default function CameraPage() {
             <div className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-xl bg-secondary/50 p-6 text-center">
               <Camera className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
               <p className="text-sm font-medium">No pictures yet</p>
-              <p className="max-w-xs text-xs text-muted-foreground">
-                The scanner starts sending pictures within about 15 seconds of opening this page (scanner firmware 2.0.7 or newer).
-              </p>
+              <p className="max-w-xs text-xs text-muted-foreground">The scanner needs firmware 2.0.4 or newer to send pictures.</p>
             </div>
           )}
           {!frame?.live && (
             <p className={`rounded-xl border p-3 text-sm ${TONES.warn}`}>
-              Waiting for the scanner. It checks every 15 seconds whether this page is open, then sends a picture every second or two
-              until you close it; this page updates by itself. Scanner firmware older than 2.0.7 only sends pictures for 5 minutes
-              after a restart (press <strong>RST</strong>).
+              The scanner sends pictures for 5 minutes after it starts. Press <strong>RST</strong> on the scanner and wait about 15
+              seconds; this page updates by itself.
             </p>
           )}
         </div>
@@ -165,8 +166,8 @@ export default function CameraPage() {
               <dd>{show(stats.rssi ?? device?.rssi, " dBm")}</dd>
               <dt className="text-muted-foreground">Scans sent</dt>
               <dd>{show(stats.scans)}</dd>
-              <dt className="text-muted-foreground">Live view</dt>
-              <dd>{frame?.live ? "On while this page is open" : "Waiting for the scanner"}</dd>
+              <dt className="text-muted-foreground">Preview</dt>
+              <dd>{frame?.live ? formatLeft(stats.previewLeftS) : "off"}</dd>
             </dl>
           </div>
 
@@ -181,8 +182,8 @@ export default function CameraPage() {
           </div>
 
           <p className="text-[11px] leading-snug text-muted-foreground">
-            Only teacher accounts can open this page. The scanner sends pictures only while this page is open, and only the newest
-            picture is kept.
+            Only teacher accounts can open this page. The scanner sends pictures only during its 5-minute preview after a
+            restart, and only the newest picture is kept.
           </p>
         </div>
       </div>

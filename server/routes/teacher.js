@@ -7,7 +7,7 @@ import { getDb } from "../db/client.js";
 import { attendance, students, users } from "../db/schema.js";
 import { fail, parse } from "../http.js";
 import { verifyScan } from "../services/attendance.js";
-import { latestCameraFrame, listDevices, markCameraWatched } from "../services/devices.js";
+import { latestCameraFrame, listDevices } from "../services/devices.js";
 import { researchCsv, researchSummary } from "../services/research.js";
 import { describeSettings, getSettings, saveSettings } from "../services/settings.js";
 import { dayView } from "./views.js";
@@ -100,13 +100,11 @@ router.post("/scan", async (req, res) => {
   res.json(result.body);
 });
 
-// Teacher-only camera view: the newest picture from the scanner. Each refresh of the page asks the
-// scanner(s) to keep sending pictures, so they flow only while someone is watching.
+// Teacher-only camera view: the newest picture a scanner sent during its preview window.
 router.get("/camera", async (req, res) => {
   const db = getDb();
   const deviceId = typeof req.query.device === "string" ? req.query.device.slice(0, 40) : "";
   const [frame, devices] = await Promise.all([latestCameraFrame(db, deviceId || null), listDevices(db)]);
-  await markCameraWatched(deviceId ? [deviceId] : devices.map((device) => device.id));
   res.json({ frame, devices, serverTime: new Date().toISOString() });
 });
 

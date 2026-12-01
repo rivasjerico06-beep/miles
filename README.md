@@ -71,10 +71,9 @@ Teachers can change the late cut-off, the repeat-scan window and the starting ET
 **Settings**. A teacher's phone camera can also scan passes (**Backup scanner**) if the ESP32-CAM is
 unavailable; those scans are logged as "teacher phone".
 
-To aim and focus the ESP32-CAM, teachers can open `/teacher/camera` (not linked from the menus).
-While that page is open, the scanner sends its camera picture there every second or two, with
-brightness, sharpness and how many QR codes it found and read. The scanner checks every 15 seconds
-whether the page is open, so pictures start within about 15 seconds and stop when the page is closed.
+To aim and focus the ESP32-CAM, teachers can open `/teacher/camera` (not linked from the menus). For
+5 minutes after each restart the scanner sends its camera picture there, with brightness, sharpness
+and how many QR codes it found and read.
 
 ## ETA
 
@@ -112,8 +111,8 @@ response seconds, check-out, ETA, arrival, ETA error).
 - Location is collected only during the trip home (after check-out) and when SOS is pressed, and is
   shown only to the linked parent. Teacher accounts never receive location data.
 - GPS points are deleted after 30 days; the trip summary (times, distance, ETA) is kept for the study.
-- Scanner camera pictures are sent only while a teacher has the camera page open, only the newest one
-  is kept, and only teacher accounts can see it.
+- Scanner camera pictures are sent only for 5 minutes after the scanner starts, only the newest one is
+  kept, and only teacher accounts can see it.
 - Passwords are stored as scrypt hashes; sessions use an HttpOnly cookie.
 
 ## Running locally

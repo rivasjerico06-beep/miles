@@ -22,17 +22,7 @@ first, and the clock pin may be labelled SCK instead of SCL. The camera ribbon s
 | Red LED | long leg (+) | GPIO 2 | through a 220 Ω resistor |
 | | short leg (−) | GND | |
 
-**Power:** use a 5 V 2 A adapter (a phone charger is fine), not a laptop USB port. Either:
-
-- plug the adapter's USB cable into the MB board's micro-USB port (the jumper wiring stays the
-  same), or
-- wire the adapter straight to the board: adapter **+5 V → ESP32-CAM 5V**, adapter **− → GND**.
-  Then take off the MB board's 5V jumper (never two power sources at once); U0T, U0R and IO0 aren't
-  needed while the scanner runs. A 470–1000 µF capacitor across 5V and GND next to the board (stripe
-  side to GND) helps against restarts when Wi-Fi draws current.
-
-Never put 5 V on the 3V3 pin or on the pin labelled VCC (that one is an output). The OLED and buzzer
-stay on 3V3: the board's own regulator makes 3.3 V from the 5 V input.
+Power the board from the 5 V 2 A adapter through the ESP32-CAM-MB programming board.
 
 GPIO 12 decides the flash voltage when the board starts: keep the green LED's long leg on GPIO 12
 and the short leg on GND (never the other way around, and never pull GPIO 12 to 3V3), or the board
@@ -97,18 +87,17 @@ the screen goes `WI-FI` → `SERVER` → `SCAN QR` (with the time and `Ready - g
 
 ## Camera page (aiming and focusing)
 
-Open `/teacher/camera` while logged in as a teacher (the page isn't linked from the menus) to see
-what the camera sees. The scanner checks every 15 seconds whether the page is open; while it is, the
-scanner sends a picture about every 1–2 seconds (the screen footer shows `Camera view live`), and it
-stops about 20 seconds after the page is closed. The page shows:
+For 5 minutes after every start (the screen footer shows `Camera view on`), the scanner sends a
+picture about every 1–2 seconds to the website. Open `/teacher/camera` while logged in as a teacher
+(the page isn't linked from the menus) to see what the camera sees, with:
 
 - **Brightness** (0–255) and **Sharpness**: watch sharpness while moving the pass or turning the lens.
 - **Frames checked**, **QR codes found**, **Read OK** and **Couldn't read**, counted since the start.
   *Found* but not *read* means blur or glare; nothing *found* means the code is too small, too far
   or out of view.
 
-Only the newest picture is kept. Nothing is sent while nobody has the page open, so the scanner uses
-little mobile data. Set `CAMERA_CHECK_EVERY_MS` to `0` in the sketch to turn the camera page off.
+Press RST to start another 5 minutes. Only the newest picture is kept. Set `CAMERA_PREVIEW_MS` to
+`0` in the sketch to turn the pictures off.
 
 ## Troubleshooting
 
@@ -120,7 +109,7 @@ little mobile data. Set `CAMERA_CHECK_EVERY_MS` to `0` in the sketch to turn the
 | `No Wi-Fi - retrying` | The ESP32 only joins 2.4 GHz networks; check the name and password in `secrets.h`. |
 | `Wrong device key` / `BAD KEY` | `DEVICE_API_KEY` in `secrets.h` must match the one on Vercel. |
 | `Server offline` / `NOT SENT` | Check the internet connection and `SERVER_URL`. |
-| Keeps restarting (brownout) | Use the 5 V 2 A adapter, not a laptop USB port. A 470–1000 µF capacitor across 5V and GND also helps. |
+| Keeps restarting (brownout) | Use the 5 V 2 A adapter, not a laptop USB port. |
 | Won't boot after wiring | Check that nothing pulls GPIO 12 high (see the wiring note). |
 
 ## Reliability data
